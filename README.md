@@ -125,3 +125,9 @@ curl -X POST http://127.0.0.1:8000/ask -H "Content-Type: application/json" -d "{
 - 混合检索：向量检索 + BM25 关键词检索融合
 - Rerank：先召回 Top-10，再用交叉编码器精排
 
+
+## 界面
+
+![API 文档](docs/api.png)
+
+![评测结果](docs/eval.png)
