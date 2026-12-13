@@ -1,4 +1,4 @@
-﻿"""RAG v2: 从真实文件加载 -> 切块 -> 向量化 -> 检索 -> 回答"""
+"""RAG v2: 从真实文件加载 -> 切块 -> 向量化 -> 检索 -> 回答"""
 import json
 import sys
 import time

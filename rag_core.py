@@ -1,4 +1,5 @@
-﻿"""RAG 核心逻辑：切块、向量化、检索、生成（不依赖任何交互界面）"""
+"""RAG 核心逻辑：切块、向量化、检索、生成（不依赖任何交互界面）"""
+
 import hashlib
 import os
 from pathlib import Path
@@ -15,18 +16,21 @@ PERSIST_DIR = os.getenv("CHROMA_DIR", "chroma_db")
 def embed(texts, batch=32):
     vectors = []
     for i in range(0, len(texts), batch):
-        part = texts[i:i + batch]
-        r = requests.post(f"{OLLAMA}/api/embed",
-                          json={"model": EMBED_MODEL, "input": part}, timeout=180)
+        part = texts[i : i + batch]
+        r = requests.post(
+            f"{OLLAMA}/api/embed", json={"model": EMBED_MODEL, "input": part}, timeout=180
+        )
         r.raise_for_status()
         vectors.extend(r.json()["embeddings"])
     return vectors
 
 
 def chat(prompt):
-    r = requests.post(f"{OLLAMA}/api/generate",
-                      json={"model": CHAT_MODEL, "prompt": prompt, "stream": False},
-                      timeout=600)
+    r = requests.post(
+        f"{OLLAMA}/api/generate",
+        json={"model": CHAT_MODEL, "prompt": prompt, "stream": False},
+        timeout=600,
+    )
     r.raise_for_status()
     return r.json()["response"]
 
@@ -95,5 +99,3 @@ def ask(collection, chunks, question, n=3):
     answer = chat(build_prompt(context, question))
     sources = [{"chunk_id": i, "text": chunks[i]} for i in hit_ids]
     return answer, sources
-
-

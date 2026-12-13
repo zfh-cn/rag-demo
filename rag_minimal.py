@@ -1,4 +1,4 @@
-﻿"""最小可运行的 RAG 演示：检索 + 生成"""
+"""最小可运行的 RAG 演示：检索 + 生成"""
 import requests
 import chromadb
 

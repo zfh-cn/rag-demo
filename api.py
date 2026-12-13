@@ -1,4 +1,4 @@
-﻿"""FastAPI 接口层：把 RAG 核心逻辑暴露为 HTTP 服务"""
+"""FastAPI 接口层：把 RAG 核心逻辑暴露为 HTTP 服务"""
 import os
 import time
 from contextlib import asynccontextmanager

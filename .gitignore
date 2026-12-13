@@ -22,3 +22,5 @@ chroma_db/
 # 系统
 .DS_Store
 Thumbs.db
+
+eval_report.json

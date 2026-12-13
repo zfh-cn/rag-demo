@@ -1,4 +1,5 @@
-﻿"""评测：检索命中率 + 答案关键词覆盖率"""
+"""评测：检索命中率 + 答案关键词覆盖率"""
+
 import json
 import sys
 from pathlib import Path
@@ -30,7 +31,8 @@ def main():
 
         q_vec = rag_core.embed([q])[0]
         res = collection.query(query_embeddings=[q_vec], n_results=TOP_K)
-        context = "\n".join(res["documents"][0])
+        docs = res.get("documents") or []
+        context = "\n".join(docs[0]) if docs else ""
 
         answer, _ = rag_core.ask(collection, chunks, q, TOP_K)
 
@@ -47,12 +49,17 @@ def main():
     print(f"回答关键词覆盖率 (Answer):        {avg_a:.1%}")
     print(f"{'=' * 50}")
 
-    report = {"top_k": TOP_K, "retrieval": round(avg_r, 4), "answer": round(avg_a, 4), "details": rows}
+    report = {
+        "top_k": TOP_K,
+        "retrieval": round(avg_r, 4),
+        "answer": round(avg_a, 4),
+        "details": rows,
+    }
     Path("eval_report.json").write_text(
-        json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+        json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
     print("报告已保存: eval_report.json", flush=True)
 
 
 if __name__ == "__main__":
     main()
-
