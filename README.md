@@ -130,4 +130,5 @@ curl -X POST http://127.0.0.1:8000/ask -H "Content-Type: application/json" -d "{
 
 ![API 文档](docs/api.png)
 
-![评测结果](docs/eval.png)
+
+
