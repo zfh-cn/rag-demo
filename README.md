@@ -95,9 +95,9 @@ curl -X POST http://127.0.0.1:8000/ask -H "Content-Type: application/json" -d "{
 
 - [x] 文件加载与切块
 - [x] 向量检索 + 流式生成
-- [ ] 向量库持久化
-- [ ] FastAPI 接口
-- [ ] 评测集与检索命中率
+- [x] 向量库持久化
+- [x] FastAPI 接口
+- [x] 评测集与检索命中率
 - [ ] 支持 PDF / Word
 - [ ] Docker 一键部署
 
@@ -124,3 +124,4 @@ curl -X POST http://127.0.0.1:8000/ask -H "Content-Type: application/json" -d "{
 
 - 混合检索：向量检索 + BM25 关键词检索融合
 - Rerank：先召回 Top-10，再用交叉编码器精排
+
