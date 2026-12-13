@@ -1,0 +1,10 @@
+﻿[
+  {"question": "Chroma 适合什么规模的应用？", "keywords": ["中小规模", "百万"]},
+  {"question": "FAISS 有什么缺点？", "keywords": ["索引库", "不提供", "存储"]},
+  {"question": "Milvus 依赖哪些组件？", "keywords": ["etcd", "MinIO", "Kafka"]},
+  {"question": "Pinecone 怎么收费？", "keywords": ["按", "计费", "查询"]},
+  {"question": "Qdrant 是用什么语言写的？", "keywords": ["Rust"]},
+  {"question": "小团队应该选哪个向量数据库？", "keywords": ["Chroma", "Qdrant"]},
+  {"question": "向量数据库的核心作用是什么？", "keywords": ["存储", "检索", "向量"]},
+  {"question": "哪种方案适合亿级规模的生产环境？", "keywords": ["Milvus", "亿级"]}
+]
