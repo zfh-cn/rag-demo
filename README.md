@@ -62,6 +62,35 @@ Chroma 适合中小规模的 RAG 应用。
 - 尚无自动化评测
 
 
+## API 接口
+
+uvicorn api:app --host 127.0.0.1 --port 8000
+
+启动后访问 http://127.0.0.1:8000/docs 查看自动生成的交互式文档。
+
+### POST /ask
+
+curl -X POST http://127.0.0.1:8000/ask -H "Content-Type: application/json" -d "{\"question\": \"Chroma 适合什么场景？\", \"top_k\": 2}"
+
+响应：
+
+{
+  "answer": "Chroma 适合中小规模的 RAG 应用。",
+  "sources": [
+    {"chunk_id": 0, "text": "..."}
+  ],
+  "elapsed_seconds": 2.6
+}
+
+### GET /health
+
+返回服务状态和已索引的文档块数。
+
+### 设计说明
+
+- 请求参数用 Pydantic 模型校验，top_k 限制在 1-10
+- 响应同时返回 answer 与 sources，便于前端展示引用来源
+- 索引在服务启动时构建一次，避免每次请求重复计算
 ## Roadmap
 
 - [x] 文件加载与切块
@@ -71,5 +100,6 @@ Chroma 适合中小规模的 RAG 应用。
 - [ ] 评测集与检索命中率
 - [ ] 支持 PDF / Word
 - [ ] Docker 一键部署
+
 
 
