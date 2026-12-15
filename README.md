@@ -2,6 +2,8 @@
 
 基于检索增强生成（RAG）的**本地文档问答系统**。全流程本地运行，不依赖云端 API，不需要联网。
 
+[![Tests](https://github.com/zfh-cn/rag-demo/actions/workflows/tests.yml/badge.svg)](https://github.com/zfh-cn/rag-demo/actions/workflows/tests.yml)
+
 
 ## 功能
 
@@ -72,6 +74,8 @@ python -m unittest discover -s tests -v
 
 测试使用模拟的向量、回答和 Chroma 集合，不需要启动 Ollama，也不会生成持久索引。
 
+推送到 `main` 或向 `main` 创建 Pull Request 时，GitHub Actions 会自动运行这组测试；运行状态见页面顶部徽章。
+
 ## 运行示例
 
 文件 data/sample.txt -> 切成 2 块
@@ -140,10 +144,10 @@ curl -X POST http://127.0.0.1:8000/ask -H "Content-Type: application/json" -d "{
 
 | 配置 | 块数 | 检索关键词覆盖率@3 | 回答关键词覆盖率 |
 |---|---|---|---|
-| chunk_size=300, overlap=60 | 5 | 93.8% | 79.2% |
+| chunk_size=300, overlap=60 | 5 | 93.8% | 87.5% |
 | chunk_size=200, overlap=40 | 7 | 93.8% | 79.2% |
 
-结论：切块大小不是当前瓶颈，分数无变化。
+评测日期：2026-12-15；共 8 个问题，使用当前代码和 `data/vectordb.md` 重跑。检索关键词覆盖率两组都是 93.8%；回答关键词覆盖率会受到切块和模型生成措辞影响，不能单独代表回答质量。
 
 ### 失败案例分析
 

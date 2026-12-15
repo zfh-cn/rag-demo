@@ -16,6 +16,7 @@ models/
 *.docx
 *.faiss
 chroma_db/
+chroma_db_eval/
 
 # IDE
 .idea/
