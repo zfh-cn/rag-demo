@@ -1,4 +1,5 @@
 """FastAPI 接口层：把 RAG 核心逻辑暴露为 HTTP 服务"""
+import logging
 import os
 import time
 from contextlib import asynccontextmanager
@@ -10,6 +11,7 @@ import rag_core
 
 DOC_PATH = os.getenv("DOC_PATH", "data/sample.txt")
 state = {}
+logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
@@ -32,13 +34,15 @@ app = FastAPI(
 
 
 class AskRequest(BaseModel):
-    question: str = Field(..., description="用户问题")
+    question: str = Field(..., min_length=1, max_length=4000, description="用户问题")
     top_k: int = Field(3, ge=1, le=10, description="检索片段数量")
 
 
 class Source(BaseModel):
     chunk_id: int
     text: str
+    source: str | None = None
+    distance: float | None = None
 
 
 class AskResponse(BaseModel):
@@ -49,11 +53,14 @@ class AskResponse(BaseModel):
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "chunks": len(state.get("chunks", []))}
+    ready = state.get("collection") is not None
+    return {"status": "ok" if ready else "starting", "chunks": len(state.get("chunks", []))}
 
 
 @app.post("/ask", response_model=AskResponse)
 def ask(req: AskRequest):
+    if not req.question.strip():
+        raise HTTPException(status_code=422, detail="question 不能为空")
     collection = state.get("collection")
     chunks = state.get("chunks")
     if collection is None:
@@ -63,7 +70,11 @@ def ask(req: AskRequest):
     try:
         answer, sources = rag_core.ask(collection, chunks, req.question, req.top_k)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"生成失败: {e}")
+        logger.exception("RAG 检索或生成失败")
+        raise HTTPException(
+            status_code=502,
+            detail="检索或生成失败，请检查 Ollama 服务和模型状态",
+        ) from e
 
     return AskResponse(
         answer=answer,

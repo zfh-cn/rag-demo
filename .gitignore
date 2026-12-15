@@ -8,7 +8,9 @@ venv/
 .env
 
 # 数据与模型
-data/
+data/*
+!data/sample.txt
+!data/vectordb.md
 models/
 *.pdf
 *.docx

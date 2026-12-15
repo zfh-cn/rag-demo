@@ -1,4 +1,4 @@
-"""评测：检索命中率 + 答案关键词覆盖率"""
+"""快速评测 Top-K 检索与回答的关键词覆盖率。"""
 
 import json
 import sys
@@ -23,36 +23,44 @@ def main():
     print(f"索引块数: {len(chunks)}\n", flush=True)
 
     cases = json.loads(Path(EVAL_PATH).read_text(encoding="utf-8-sig"))
+    if not cases:
+        raise ValueError(f"评测集为空: {EVAL_PATH}")
     rows = []
 
     for i, case in enumerate(cases, 1):
         q = case["question"]
         kws = case["keywords"]
 
-        q_vec = rag_core.embed([q])[0]
-        res = collection.query(query_embeddings=[q_vec], n_results=TOP_K)
-        docs = res.get("documents") or []
-        context = "\n".join(docs[0]) if docs else ""
-
-        answer, _ = rag_core.ask(collection, chunks, q, TOP_K)
+        answer, sources = rag_core.ask(collection, chunks, q, TOP_K)
+        context = "\n".join(source["text"] for source in sources)
 
         r = coverage(context, kws)
         a = coverage(answer, kws)
-        rows.append({"question": q, "retrieval": r, "answer": a})
-        print(f"[{i}/{len(cases)}] 检索 {r:.0%} | 回答 {a:.0%}  {q}", flush=True)
+        rows.append(
+            {
+                "question": q,
+                "retrieval_keyword_coverage": r,
+                "answer_keyword_coverage": a,
+            }
+        )
+        print(
+            f"[{i}/{len(cases)}] 检索关键词覆盖率 {r:.0%} | "
+            f"回答关键词覆盖率 {a:.0%}  {q}",
+            flush=True,
+        )
 
-    avg_r = sum(x["retrieval"] for x in rows) / len(rows)
-    avg_a = sum(x["answer"] for x in rows) / len(rows)
+    avg_r = sum(x["retrieval_keyword_coverage"] for x in rows) / len(rows)
+    avg_a = sum(x["answer_keyword_coverage"] for x in rows) / len(rows)
 
     print(f"\n{'=' * 50}")
-    print(f"检索关键词覆盖率 (Recall@{TOP_K}): {avg_r:.1%}")
-    print(f"回答关键词覆盖率 (Answer):        {avg_a:.1%}")
+    print(f"检索关键词覆盖率 (Top-{TOP_K}): {avg_r:.1%}")
+    print(f"回答关键词覆盖率:                 {avg_a:.1%}")
     print(f"{'=' * 50}")
 
     report = {
         "top_k": TOP_K,
-        "retrieval": round(avg_r, 4),
-        "answer": round(avg_a, 4),
+        "retrieval_keyword_coverage": round(avg_r, 4),
+        "answer_keyword_coverage": round(avg_a, 4),
         "details": rows,
     }
     Path("eval_report.json").write_text(

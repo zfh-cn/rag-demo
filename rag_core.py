@@ -1,7 +1,9 @@
 """RAG 核心逻辑：切块、向量化、检索、生成（不依赖任何交互界面）"""
 
 import hashlib
+import json
 import os
+import re
 from pathlib import Path
 
 import chromadb
@@ -11,6 +13,9 @@ OLLAMA = os.getenv("OLLAMA_HOST", "http://localhost:11434")
 EMBED_MODEL = os.getenv("EMBED_MODEL", "bge-m3")
 CHAT_MODEL = os.getenv("CHAT_MODEL", "qwen2.5:7b")
 PERSIST_DIR = os.getenv("CHROMA_DIR", "chroma_db")
+CHUNK_SIZE = int(os.getenv("CHUNK_SIZE", "300"))
+CHUNK_OVERLAP = int(os.getenv("CHUNK_OVERLAP", "60"))
+INDEX_VERSION = 2
 
 
 def embed(texts, batch=32):
@@ -35,32 +40,102 @@ def chat(prompt):
     return r.json()["response"]
 
 
-def chunk_text(text, chunk_size=300, overlap=60):
-    parts = text.replace("\n", " ").split("。")
-    sentences = [p.strip() + "。" for p in parts if p.strip()]
-    chunks, current = [], ""
-    for sent in sentences:
-        if len(current) + len(sent) > chunk_size and current:
-            chunks.append(current)
-            current = current[-overlap:] if overlap else ""
-        current += sent
-    if current.strip():
+def _split_long_segment(segment, chunk_size, overlap):
+    """Split a long sentence while preferring a nearby word boundary."""
+    pieces = []
+    start = 0
+    while start < len(segment):
+        end = min(start + chunk_size, len(segment))
+        if end < len(segment):
+            boundary = max(
+                segment.rfind(mark, start + chunk_size // 2, end)
+                for mark in (" ", ",", "，", "、", "；", ";")
+            )
+            if boundary > start:
+                end = boundary + 1
+        piece = segment[start:end].strip()
+        if piece:
+            pieces.append(piece)
+        if end >= len(segment):
+            break
+        start = max(start + 1, end - overlap)
+    return pieces
+
+
+def chunk_text(text, chunk_size=CHUNK_SIZE, overlap=CHUNK_OVERLAP):
+    """Split paragraphs and sentences into bounded chunks with character overlap."""
+    if chunk_size <= 0:
+        raise ValueError("chunk_size 必须大于 0")
+    if overlap < 0 or overlap >= chunk_size:
+        raise ValueError("overlap 必须大于等于 0 且小于 chunk_size")
+
+    paragraphs = [p.strip() for p in re.split(r"\n\s*\n+", text) if p.strip()]
+    segments = []
+    for paragraph in paragraphs:
+        paragraph = re.sub(r"[ \t]*\n[ \t]*", " ", paragraph).strip()
+        sentences = re.split(r"(?<=[。！？!?；;])|(?<=\.)\s+", paragraph)
+        segments.extend(s.strip() for s in sentences if s.strip())
+
+    chunks = []
+    current = ""
+    for segment in segments:
+        if len(segment) > chunk_size:
+            if current:
+                chunks.append(current)
+                current = ""
+            pieces = _split_long_segment(segment, chunk_size, overlap)
+            chunks.extend(pieces[:-1])
+            current = pieces[-1] if pieces else ""
+            continue
+
+        candidate = f"{current} {segment}".strip() if current else segment
+        if len(candidate) <= chunk_size:
+            current = candidate
+            continue
+
         chunks.append(current)
-    return [c for c in chunks if len(c.strip()) >= 20]
+        carry = current[-overlap:].strip() if overlap else ""
+        available = chunk_size - len(segment) - (1 if carry else 0)
+        if len(carry) > available:
+            carry = carry[-max(available, 0):] if available else ""
+        current = f"{carry} {segment}".strip() if carry else segment
+
+    if current:
+        chunks.append(current)
+    return chunks
 
 
-def build_index(path, persist_dir=None):
+def _index_fingerprint(text, source, chunk_size, overlap):
+    settings = {
+        "content_hash": hashlib.sha256(text.encode("utf-8")).hexdigest(),
+        "source": str(Path(source).resolve()),
+        "embedding_model": EMBED_MODEL,
+        "chunk_size": chunk_size,
+        "chunk_overlap": overlap,
+        "index_version": INDEX_VERSION,
+    }
+    payload = json.dumps(settings, ensure_ascii=False, sort_keys=True)
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def build_index(path, persist_dir=None, chunk_size=CHUNK_SIZE, overlap=CHUNK_OVERLAP):
     """构建并持久化索引；文档未变化时直接复用磁盘上的索引"""
     persist_dir = persist_dir or PERSIST_DIR
     text = Path(path).read_text(encoding="utf-8", errors="ignore")
-    chunks = chunk_text(text)
-    fingerprint = hashlib.md5(text.encode("utf-8")).hexdigest()
+    chunks = chunk_text(text, chunk_size=chunk_size, overlap=overlap)
+    if not chunks:
+        raise ValueError(f"文档没有可索引的内容: {path}")
+    fingerprint = _index_fingerprint(text, path, chunk_size, overlap)
 
     client = chromadb.PersistentClient(path=persist_dir)
     collection = client.get_or_create_collection("docs")
     meta = collection.metadata or {}
 
-    if meta.get("doc_hash") == fingerprint and collection.count() == len(chunks):
+    if (
+        meta.get("index_fingerprint") == fingerprint
+        and meta.get("index_version") == INDEX_VERSION
+        and collection.count() == len(chunks)
+    ):
         print(f"索引已是最新（{len(chunks)} 块），跳过向量化", flush=True)
         return collection, chunks
 
@@ -73,8 +148,24 @@ def build_index(path, persist_dir=None):
         ids=[str(i) for i in range(len(chunks))],
         documents=chunks,
         embeddings=embed(chunks),
+        metadatas=[
+            {
+                "source": str(Path(path)),
+                "chunk_index": i,
+                "index_fingerprint": fingerprint,
+            }
+            for i in range(len(chunks))
+        ],
     )
-    collection.modify(metadata={"doc_hash": fingerprint})
+    collection.modify(
+        metadata={
+            "index_fingerprint": fingerprint,
+            "embedding_model": EMBED_MODEL,
+            "chunk_size": chunk_size,
+            "chunk_overlap": overlap,
+            "index_version": INDEX_VERSION,
+        }
+    )
     print("索引已保存到磁盘", flush=True)
     return collection, chunks
 
@@ -91,11 +182,36 @@ def build_prompt(context, question):
 
 
 def ask(collection, chunks, question, n=3):
+    if not question or not question.strip():
+        raise ValueError("问题不能为空")
+    if not chunks:
+        raise ValueError("知识库中没有可检索的内容")
     n = min(n, len(chunks))
     q_vec = embed([question])[0]
-    result = collection.query(query_embeddings=[q_vec], n_results=n)
-    hit_ids = [int(i) for i in result["ids"][0]]
-    context = "\n\n".join(result["documents"][0])
+    result = collection.query(
+        query_embeddings=[q_vec],
+        n_results=n,
+        include=["documents", "metadatas", "distances"],
+    )
+    ids = result.get("ids", [[]])[0]
+    documents = result.get("documents", [[]])[0]
+    metadatas = result.get("metadatas", [[]])[0]
+    distances = result.get("distances", [[]])[0]
+    sources = []
+    for i, doc_id in enumerate(ids):
+        metadata = metadatas[i] if i < len(metadatas) and metadatas[i] else {}
+        text = documents[i] if i < len(documents) else ""
+        try:
+            chunk_id = int(doc_id)
+        except (TypeError, ValueError):
+            chunk_id = i
+        source = {"chunk_id": chunk_id, "text": text}
+        if metadata.get("source"):
+            source["source"] = metadata["source"]
+        if i < len(distances) and distances[i] is not None:
+            source["distance"] = float(distances[i])
+        sources.append(source)
+
+    context = "\n\n".join(source["text"] for source in sources)
     answer = chat(build_prompt(context, question))
-    sources = [{"chunk_id": i, "text": chunks[i]} for i in hit_ids]
     return answer, sources

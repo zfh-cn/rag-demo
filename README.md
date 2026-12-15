@@ -9,7 +9,7 @@
 - 按句切块并保留重叠上下文
 - 使用 bge-m3 生成向量，Chroma 存储与检索
 - 使用 qwen2.5:7b 基于检索结果生成回答
-- 流式输出，回答逐字显示
+- 命令行支持流式输出；API 返回完整回答
 
 
 ## 架构
@@ -44,6 +44,34 @@ pip install -r requirements.txt
 
 python rag_file.py data/sample.txt "Chroma 适合什么场景？"
 
+### 在 VS Code 中运行 API（Windows）
+
+在 VS Code 打开项目文件夹，选择“终端 -> 新建终端”。确认 Ollama 正在运行，并且 `ollama list` 中有 `bge-m3` 和 `qwen2.5:7b`。然后在项目根目录启动 API：
+
+命令提示符（CMD）：
+
+```bat
+.venv\Scripts\activate.bat
+python -m uvicorn api:app --host 127.0.0.1 --port 8000
+```
+
+PowerShell：
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+python -m uvicorn api:app --host 127.0.0.1 --port 8000
+```
+
+打开 `http://127.0.0.1:8000/docs`，先用 `GET /health` 检查索引，再用 `POST /ask` 提问。API 默认读取 `data/sample.txt`，也可以设置 `DOC_PATH` 指向其他文本文件。
+
+### 运行自动化测试
+
+```powershell
+python -m unittest discover -s tests -v
+```
+
+测试使用模拟的向量、回答和 Chroma 集合，不需要启动 Ollama，也不会生成持久索引。
+
 ## 运行示例
 
 文件 data/sample.txt -> 切成 2 块
@@ -57,9 +85,9 @@ Chroma 适合中小规模的 RAG 应用。
 ## 已知限制
 
 - 仅支持纯文本，暂不支持 PDF / Word
-- 向量库在内存中，每次启动需重新索引
+- 向量库持久化到 `chroma_db`；文档或索引配置变化时重新索引
 - 单一向量召回，未做重排序（rerank）
-- 尚无自动化评测
+- 当前评测使用关键词覆盖率，适合快速回归检查，不等同于标准召回率或人工答案质量评估
 
 
 ## API 接口
@@ -77,7 +105,7 @@ curl -X POST http://127.0.0.1:8000/ask -H "Content-Type: application/json" -d "{
 {
   "answer": "Chroma 适合中小规模的 RAG 应用。",
   "sources": [
-    {"chunk_id": 0, "text": "..."}
+    {"chunk_id": 0, "text": "...", "source": "data/sample.txt", "distance": 0.42}
   ],
   "elapsed_seconds": 2.6
 }
@@ -88,16 +116,19 @@ curl -X POST http://127.0.0.1:8000/ask -H "Content-Type: application/json" -d "{
 
 ### 设计说明
 
-- 请求参数用 Pydantic 模型校验，top_k 限制在 1-10
+- 请求参数用 Pydantic 模型校验，问题长度限制为 1-4000 字符，top_k 限制在 1-10
 - 响应同时返回 answer 与 sources，便于前端展示引用来源
+- `distance` 是 Chroma 的距离值，数值越小表示向量越接近，不是概率或百分制分数
 - 索引在服务启动时构建一次，避免每次请求重复计算
+
+可通过环境变量配置 `DOC_PATH`、`OLLAMA_HOST`、`EMBED_MODEL`、`CHAT_MODEL`、`CHROMA_DIR`、`CHUNK_SIZE` 和 `CHUNK_OVERLAP`。
 ## Roadmap
 
 - [x] 文件加载与切块
-- [x] 向量检索 + 流式生成
+- [x] 向量检索 + 命令行流式生成
 - [x] 向量库持久化
 - [x] FastAPI 接口
-- [x] 评测集与检索命中率
+- [x] 评测集与关键词覆盖率
 - [ ] 支持 PDF / Word
 - [ ] Docker 一键部署
 
@@ -107,7 +138,7 @@ curl -X POST http://127.0.0.1:8000/ask -H "Content-Type: application/json" -d "{
 
 ### 实验 1：切块大小对检索的影响
 
-| 配置 | 块数 | Recall@3 | Answer |
+| 配置 | 块数 | 检索关键词覆盖率@3 | 回答关键词覆盖率 |
 |---|---|---|---|
 | chunk_size=300, overlap=60 | 5 | 93.8% | 79.2% |
 | chunk_size=200, overlap=40 | 7 | 93.8% | 79.2% |
