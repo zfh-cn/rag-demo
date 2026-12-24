@@ -17,6 +17,7 @@ models/
 *.faiss
 chroma_db/
 chroma_db_eval/
+chroma_db_cli/
 
 # IDE
 .idea/

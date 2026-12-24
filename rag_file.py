@@ -5,6 +5,8 @@ import time
 
 import rag_core
 
+CLI_PERSIST_DIR = f"{rag_core.PERSIST_DIR}_cli"
+
 
 def _print_progress(stage, sources=None):
     if stage == "embedding":
@@ -47,7 +49,7 @@ def main(argv=None):
     one_shot = args[1] if len(args) > 1 else None
 
     print(f"正在加载文档: {path}", flush=True)
-    collection, chunks = rag_core.build_index(path)
+    collection, chunks = rag_core.build_index(path, persist_dir=CLI_PERSIST_DIR)
 
     if one_shot:
         ask(collection, chunks, one_shot)
