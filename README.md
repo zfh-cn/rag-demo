@@ -18,6 +18,7 @@
 
 - 文档 -> 切块 -> bge-m3 向量化 -> Chroma 索引
 - 用户提问 -> 向量化 -> 检索 Top-K -> 拼接上下文 -> qwen2.5 生成
+- 命令行和 FastAPI 共用 `rag_core.py`；默认复用 `chroma_db` 持久化索引
 
 ## 技术选型
 
@@ -74,7 +75,7 @@ python -m unittest discover -s tests -v
 
 测试使用模拟的向量、回答和 Chroma 集合，不需要启动 Ollama，也不会生成持久索引。
 
-推送到 `main` 或向 `main` 创建 Pull Request 时，GitHub Actions 会自动运行这组测试；运行状态见页面顶部徽章。
+推送到 `main` 或向 `main` 创建 Pull Request 时，GitHub Actions 会在 Ubuntu 和 Windows 上自动运行这组测试；运行状态见页面顶部徽章。
 
 ## 运行示例
 

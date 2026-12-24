@@ -30,14 +30,30 @@ def embed(texts, batch=32):
     return vectors
 
 
-def chat(prompt):
+def chat(prompt, stream=False):
     r = requests.post(
         f"{OLLAMA}/api/generate",
-        json={"model": CHAT_MODEL, "prompt": prompt, "stream": False},
+        json={"model": CHAT_MODEL, "prompt": prompt, "stream": stream},
+        stream=stream,
         timeout=600,
     )
     r.raise_for_status()
-    return r.json()["response"]
+    if not stream:
+        return r.json()["response"]
+
+    pieces = []
+    for line in r.iter_lines():
+        if not line:
+            continue
+        data = json.loads(line)
+        piece = data.get("response", "")
+        if piece:
+            print(piece, end="", flush=True)
+            pieces.append(piece)
+        if data.get("done"):
+            break
+    print()
+    return "".join(pieces)
 
 
 def _split_long_segment(segment, chunk_size, overlap):
@@ -181,13 +197,17 @@ def build_prompt(context, question):
 """
 
 
-def ask(collection, chunks, question, n=3):
+def ask(collection, chunks, question, n=3, stream=False, on_progress=None):
     if not question or not question.strip():
         raise ValueError("问题不能为空")
     if not chunks:
         raise ValueError("知识库中没有可检索的内容")
     n = min(n, len(chunks))
+    if on_progress:
+        on_progress("embedding")
     q_vec = embed([question])[0]
+    if on_progress:
+        on_progress("retrieval")
     result = collection.query(
         query_embeddings=[q_vec],
         n_results=n,
@@ -212,6 +232,9 @@ def ask(collection, chunks, question, n=3):
             source["distance"] = float(distances[i])
         sources.append(source)
 
+    if on_progress:
+        on_progress("sources", sources)
+        on_progress("generation")
     context = "\n\n".join(source["text"] for source in sources)
-    answer = chat(build_prompt(context, question))
+    answer = chat(build_prompt(context, question), stream=stream)
     return answer, sources
